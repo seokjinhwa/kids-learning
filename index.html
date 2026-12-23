@@ -2416,40 +2416,200 @@ function resetAllState() {
   state.settings.sound = sound;
 }
 
-/* ---------- 음성 읽어 주기 (speechSynthesis) ---------- */
+/* ---------- 음성 읽어 주기 (AI 목소리 스프라이트 + speechSynthesis 폴백) ---------- */
 let audioCtx = null;
 let koVoice = null, enVoice = null, speechUnlocked = false;
+let voiceNodes = [];
+
+/* [AI 목소리] voice-ko.mp3 / voice-en.mp3 스프라이트 타임라인: 정규화 문구 → [시작(초), 길이(초)] */
+const VOICE_MAPS = {
+  'ko-KR': {"꽥꽥하고우는동물은":[0.1,2.07],"멍멍하고우는동물은":[2.17,2.1],"야옹하고우는동물은":[4.27,2.35],"가가를찾아볼까":[6.62,2.29],"가똑같은글자를찾아볼까":[8.91,2.87],"가나다음에는뭐가올까":[11.78,3.46],"가장더운계절은":[15.24,1.6],"강아지강아지그림은어디있을까":[16.84,3.86],"강아지똑같은강아지그림을찾아볼까":[20.7,3.55],"개구리개구리그림은어디있을까":[24.25,3.31],"개구리똑같은개구리그림을찾아볼까":[27.56,4.17],"개굴개굴하고우는동물은":[31.73,2.06],"거미거미그림은어디있을까":[33.79,3.08],"거미똑같은거미그림을찾아볼까":[36.87,3.56],"걸을때쓰는곳은":[40.43,1.38],"고양이고양이그림은어디있을까":[41.81,3.29],"고양이똑같은고양이그림을찾아볼까":[45.1,3.5],"곰곰그림은어디있을까":[48.6,2.84],"곰똑같은곰그림을찾아볼까":[51.44,3.07],"그색깔을찾아볼까":[54.51,1.83],"기린기린그림은어디있을까":[56.34,3.06],"기린똑같은기린그림을찾아볼까":[59.4,3.45],"기역기역을찾아볼까":[62.85,2.47],"기역똑같이생긴글자를찾아볼까":[65.32,2.99],"기역니은다음에는뭐가올까":[68.31,3.7],"기차기차그림은어디있을까":[72.01,3.6],"기차똑같은기차그림을찾아볼까":[75.61,3.84],"꼬꼬댁하고우는동물은":[79.45,2.39],"꽃꽃그림은어디있을까":[81.84,2.64],"꽃똑같은꽃그림을찾아볼까":[84.48,3.47],"꽃이피는계절은":[87.95,1.6],"꿀꿀하고우는동물은":[89.55,1.92],"나나를찾아볼까":[91.47,1.99],"나똑같은글자를찾아볼까":[93.46,2.85],"나다다음에는뭐가올까":[96.31,3.72],"나무나무그림은어디있을까":[100.03,3.43],"나무똑같은나무그림을찾아볼까":[103.46,3.43],"나무어떤한자를찾아볼까":[106.89,2.69],"나비나비그림은어디있을까":[109.58,2.77],"나비똑같은나비그림을찾아볼까":[112.35,3.82],"내어떤한자를찾아볼까":[116.17,2.12],"냄새를맡는곳은":[118.29,1.48],"눈이오는계절은":[119.77,1.46],"니은니은을찾아볼까":[121.23,2.27],"니은똑같이생긴글자를찾아볼까":[123.5,3.1],"니은디귿다음에는뭐가올까":[126.6,3.87],"다다를찾아볼까":[130.47,2.04],"다똑같은글자를찾아볼까":[132.51,3.39],"다라다음에는뭐가올까":[135.9,3.29],"다음중과일은어느것일까":[139.19,2.45],"다음중동물은어느것일까":[141.64,2.46],"다음중탈것은어느것일까":[144.1,2.76],"단풍이드는계절은":[146.86,1.73],"달어떤한자를찾아볼까":[148.59,2.58],"도넛도넛그림은어디있을까":[151.17,3.12],"도넛똑같은도넛그림을찾아볼까":[154.29,3.47],"둘어떤한자를찾아볼까":[157.76,2.81],"디귿디귿을찾아볼까":[160.57,2.43],"디귿똑같이생긴글자를찾아볼까":[163.0,3.08],"디귿리을다음에는뭐가올까":[166.08,3.5],"딸기딸기그림은어디있을까":[169.58,2.76],"딸기똑같은딸기그림을찾아볼까":[172.34,3.15],"똑같이생긴알파벳을찾아볼까":[175.49,2.36],"라똑같은글자를찾아볼까":[177.85,2.86],"라라를찾아볼까":[180.71,2.18],"라마다음에는뭐가올까":[182.89,3.41],"라면똑같은라면그림을찾아볼까":[186.3,3.32],"라면라면그림은어디있을까":[189.62,3.41],"리을똑같이생긴글자를찾아볼까":[193.03,3.17],"리을리을을찾아볼까":[196.2,2.83],"리을미음다음에는뭐가올까":[199.03,3.21],"마똑같은글자를찾아볼까":[202.24,3.41],"마마를찾아볼까":[205.65,2.21],"마바다음에는뭐가올까":[207.86,3.67],"무지개똑같은무지개그림을찾아볼까":[211.53,4.33],"무지개무지개그림은어디있을까":[215.86,4.11],"문똑같은문그림을찾아볼까":[219.97,3.78],"문문그림은어디있을까":[223.75,2.63],"물위를다니는탈것은":[226.38,1.96],"물어떤한자를찾아볼까":[228.34,2.53],"물건을만지는곳은":[230.87,1.67],"물고기똑같은물고기그림을찾아볼까":[232.54,3.88],"물고기물고기그림은어디있을까":[236.42,4.01],"미음똑같이생긴글자를찾아볼까":[240.43,3.25],"미음미음을찾아볼까":[243.68,2.46],"미음비읍다음에는뭐가올까":[246.14,4.02],"바똑같은글자를찾아볼까":[250.16,2.09],"바바를찾아볼까":[252.25,2.54],"바사다음에는뭐가올까":[254.79,3.23],"바나나똑같은바나나그림을찾아볼까":[258.02,3.55],"바나나바나나그림은어디있을까":[261.57,3.39],"버스똑같은버스그림을찾아볼까":[264.96,3.76],"버스버스그림은어디있을까":[268.72,3.02],"별똑같은별그림을찾아볼까":[271.74,3.36],"별별그림은어디있을까":[275.1,3.0],"보는곳은":[278.1,1.31],"불어떤한자를찾아볼까":[279.41,2.74],"비읍똑같이생긴글자를찾아볼까":[282.15,3.22],"비읍비읍을찾아볼까":[285.37,2.7],"비읍시옷다음에는뭐가올까":[288.07,4.29],"비행기똑같은비행기그림을찾아볼까":[292.36,3.94],"비행기비행기그림은어디있을까":[296.3,3.08],"사똑같은글자를찾아볼까":[299.38,2.9],"사사를찾아볼까":[302.28,1.95],"사아다음에는뭐가올까":[304.23,3.67],"사과똑같은사과그림을찾아볼까":[307.9,3.34],"사과사과그림은어디있을까":[311.24,2.71],"사자똑같은사자그림을찾아볼까":[313.95,3.81],"사자사자그림은어디있을까":[317.76,3.0],"산어떤한자를찾아볼까":[320.76,2.98],"셋어떤한자를찾아볼까":[323.74,2.73],"소리를듣는곳은":[326.47,1.43],"수박똑같은수박그림을찾아볼까":[327.9,3.48],"수박수박그림은어디있을까":[331.38,3.51],"숫자넷똑같이생긴숫자를찾아볼까":[334.89,3.73],"숫자다섯똑같이생긴숫자를찾아볼까":[338.62,4.54],"숫자둘똑같이생긴숫자를찾아볼까":[343.16,4.1],"숫자셋똑같이생긴숫자를찾아볼까":[347.26,4.32],"숫자하나똑같이생긴숫자를찾아볼까":[351.58,3.6],"시옷똑같이생긴글자를찾아볼까":[355.18,3.22],"시옷시옷을찾아볼까":[358.4,2.36],"시옷이응다음에는뭐가올까":[360.76,3.6],"아똑같은글자를찾아볼까":[364.36,2.9],"아아를찾아볼까":[367.26,1.95],"아자다음에는뭐가올까":[369.21,2.56],"아이스크림똑같은아이스크림그림을찾아볼까":[371.77,3.76],"아이스크림아이스크림그림은어디있을까":[375.53,3.84],"어느그림일까찾아볼까":[379.37,2.41],"어느동물일까찾아볼까":[381.78,2.49],"어느쪽그림이더많을까더많은그림을눌러볼까":[384.27,4.05],"오리똑같은오리그림을찾아볼까":[388.32,4.07],"오리오리그림은어디있을까":[392.39,3.25],"우산똑같은우산그림을찾아볼까":[395.64,3.65],"우산우산그림은어디있을까":[399.29,2.92],"음매하고우는동물은":[402.21,2.56],"음식을먹는곳은":[404.77,1.83],"이그림이네개있어똑같이네개인그림을찾아볼까":[406.6,4.54],"이그림이다섯개있어똑같이다섯개인그림을찾아볼까":[411.14,5.2],"이그림이두개있어똑같이두개인그림을찾아볼까":[416.34,4.57],"이그림이세개있어똑같이세개인그림을찾아볼까":[420.91,4.55],"이응똑같이생긴글자를찾아볼까":[425.46,3.46],"이응이응을찾아볼까":[428.92,2.81],"이응지읒다음에는뭐가올까":[431.73,3.79],"자똑같은글자를찾아볼까":[435.52,2.87],"자자를찾아볼까":[438.39,2.04],"자차다음에는뭐가올까":[440.43,3.29],"자동차똑같은자동차그림을찾아볼까":[443.72,4.58],"자동차자동차그림은어디있을까":[448.3,3.34],"장갑똑같은장갑그림을찾아볼까":[451.64,3.22],"장갑장갑그림은어디있을까":[454.86,3.68],"잼똑같은잼그림을찾아볼까":[458.54,3.12],"잼잼그림은어디있을까":[461.66,2.65],"지읒똑같이생긴글자를찾아볼까":[464.31,3.0],"지읒지읒을찾아볼까":[467.31,2.98],"지읒치읓다음에는뭐가올까":[470.29,3.92],"짝이되는대문자를찾아볼까":[474.21,2.14],"짝이되는소문자를찾아볼까":[476.35,2.39],"차똑같은글자를찾아볼까":[478.74,2.49],"차차를찾아볼까":[481.23,2.55],"차카다음에는뭐가올까":[483.78,3.87],"치읓똑같이생긴글자를찾아볼까":[487.65,3.4],"치읓치읓을찾아볼까":[491.05,2.28],"치읓키읔다음에는뭐가올까":[493.33,3.14],"카똑같은글자를찾아볼까":[496.47,3.09],"카카를찾아볼까":[499.56,2.25],"카타다음에는뭐가올까":[501.81,3.16],"코끼리똑같은코끼리그림을찾아볼까":[504.97,3.98],"코끼리코끼리그림은어디있을까":[508.95,3.5],"키읔똑같이생긴글자를찾아볼까":[512.45,3.39],"키읔키읔을찾아볼까":[515.84,2.24],"키읔티읕다음에는뭐가올까":[518.08,3.46],"타똑같은글자를찾아볼까":[521.54,2.48],"타타를찾아볼까":[524.02,2.59],"타파다음에는뭐가올까":[526.61,3.01],"토끼똑같은토끼그림을찾아볼까":[529.62,3.33],"토끼토끼그림은어디있을까":[532.95,3.11],"티읕똑같이생긴글자를찾아볼까":[536.06,3.61],"티읕티읕을찾아볼까":[539.67,2.73],"티읕피읖다음에는뭐가올까":[542.4,3.07],"파똑같은글자를찾아볼까":[545.47,2.78],"파파를찾아볼까":[548.25,2.1],"포도똑같은포도그림을찾아볼까":[550.35,3.08],"포도포도그림은어디있을까":[553.43,3.35],"피읖똑같이생긴글자를찾아볼까":[556.78,3.09],"피읖피읖을찾아볼까":[559.87,2.78],"피자똑같은피자그림을찾아볼까":[562.65,3.21],"피자피자그림은어디있을까":[565.86,3.28],"하똑같은글자를찾아볼까":[569.14,2.6],"하하를찾아볼까":[571.74,2.33],"하나어떤한자를찾아볼까":[574.07,2.36],"하나씩짚어보며세어볼까모두몇개일까":[576.43,4.07],"하늘을나는탈것은":[580.5,1.68],"하마똑같은하마그림을찾아볼까":[582.18,3.19],"하마하마그림은어디있을까":[585.37,3.17],"한자목어떤그림일까":[588.54,3.09],"한자산어떤그림일까":[591.63,2.88],"한자삼어떤그림일까":[594.51,2.77],"한자수어떤그림일까":[597.28,2.76],"한자월어떤그림일까":[600.04,2.85],"한자이어떤그림일까":[602.89,3.4],"한자일어떤그림일까":[606.29,3.02],"한자천어떤그림일까":[609.31,2.86],"한자화어떤그림일까":[612.17,3.02],"해똑같은해그림을찾아볼까":[615.19,3.57],"해어떤한자를찾아볼까":[618.76,2.22],"해해그림은어디있을까":[620.98,2.62],"히읗똑같이생긴글자를찾아볼까":[623.6,3.53],"히읗히읗을찾아볼까":[627.13,2.55],"가":[629.68,0.55],"가을":[630.23,0.94],"강아지":[631.17,0.93],"개구리":[632.1,0.8],"거미":[632.9,0.74],"겨울":[633.64,0.75],"고양이":[634.39,0.99],"곰":[635.38,0.68],"귀":[636.06,0.69],"기린":[636.75,0.83],"기역":[637.58,0.62],"기차":[638.2,0.89],"꽃":[639.09,0.49],"나":[639.58,0.54],"나무":[640.12,0.82],"나비":[640.94,0.75],"내":[641.69,0.69],"네개그림":[642.38,1.3],"넷":[643.68,0.58],"눈":[644.26,0.88],"니은":[645.14,0.73],"다":[645.87,0.6],"다섯":[646.47,0.71],"다섯개그림":[647.18,1.58],"달":[648.76,0.64],"닭":[649.4,0.51],"도넛":[649.91,0.67],"돼지":[650.58,0.79],"두개그림":[651.37,1.19],"둘":[652.56,0.65],"디귿":[653.21,0.66],"딸기":[653.87,0.9],"라":[654.77,0.7],"라면":[655.47,0.78],"리을":[656.25,0.87],"마":[657.12,0.66],"목":[657.78,0.5],"무지개":[658.28,0.79],"문":[659.07,0.72],"물":[659.79,0.74],"물고기":[660.53,0.93],"미음":[661.46,0.87],"바":[662.33,0.79],"바나나":[663.12,0.82],"발":[663.94,0.69],"배":[664.63,0.58],"버스":[665.21,0.86],"별":[666.07,0.71],"봄":[666.78,0.71],"불":[667.49,0.63],"비읍":[668.12,0.65],"비행기":[668.77,0.91],"사":[669.68,0.66],"사과":[670.34,0.73],"사자":[671.07,0.79],"산":[671.86,0.64],"삼":[672.5,0.65],"세개그림":[673.15,1.34],"셋":[674.49,0.58],"소":[675.07,0.81],"손":[675.88,0.64],"수":[676.52,0.72],"수박":[677.24,0.66],"시옷":[677.9,0.73],"신발":[678.63,0.9],"아":[679.53,0.98],"아이스크림":[680.51,0.97],"여름":[681.48,0.86],"오리":[682.34,0.81],"우산":[683.15,0.75],"월":[683.9,0.64],"이":[684.54,0.6],"이응":[685.14,0.85],"일":[685.99,0.65],"입":[686.64,0.49],"자":[687.13,0.76],"자동차":[687.89,0.9],"자전거":[688.79,0.92],"장갑":[689.71,0.86],"잼":[690.57,0.59],"지읒":[691.16,0.67],"차":[691.83,0.69],"천":[692.52,0.61],"치읓":[693.13,0.71],"카":[693.84,0.68],"코":[694.52,0.62],"코끼리":[695.14,0.82],"키읔":[695.96,0.72],"타":[696.68,0.62],"토끼":[697.3,0.81],"티읕":[698.11,0.65],"파":[698.76,0.63],"포도":[699.39,0.68],"피읖":[700.07,0.65],"피자":[700.72,0.91],"하":[701.63,0.87],"하나":[702.5,0.93],"하마":[703.43,0.99],"한개그림":[704.42,1.05],"해":[705.47,0.6],"화":[706.07,0.67],"히읗":[706.74,0.59],"정답이야최고야":[707.33,1.75],"와멋지다":[709.08,2.06],"정확해":[711.14,1.45],"잘했어":[712.59,1.6],"우와정말잘했어":[714.19,2.36],"딩동댕정답이야":[716.55,2.2],"최고야":[718.75,0.88],"정답레벨업":[719.63,1.52],"우와한단계올라갔어대단해":[721.15,3.71],"괜찮아다시해볼까":[724.86,1.99],"괜찮아조금더쉬운문제로연습해볼까":[726.85,3.07],"괜찮아다시해보면돼":[729.92,2.44],"아깝다순서를다시생각해보자":[732.36,3.16],"오늘도스티커를받았어정말멋지다":[735.52,4.04],"보기":[739.56,0.7],"여섯":[740.26,0.74],"일곱":[741.0,0.74],"여덟":[741.74,0.75],"아홉":[742.49,0.68],"열":[743.17,0.58],"오":[743.75,0.49],"육":[744.24,0.55],"칠":[744.79,0.69],"팔":[745.48,0.68],"구":[746.16,0.76],"십":[746.92,0.65]},
+  'en-US': {"a":[0.1,1.02],"b":[1.12,0.93],"c":[2.05,0.7],"d":[2.75,0.89],"e":[3.64,1.02],"f":[4.66,0.56],"g":[5.22,0.87],"h":[6.09,0.83],"ant":[6.92,0.84],"apple":[7.76,0.78],"ball":[8.54,0.9],"banana":[9.44,1.02],"bear":[10.46,0.79],"bee":[11.25,0.69],"bird":[11.94,0.91],"blue":[12.85,0.81],"book":[13.66,0.67],"bread":[14.33,0.7],"bus":[15.03,1.03],"cake":[16.06,0.67],"car":[16.73,0.81],"cat":[17.54,0.84],"cow":[18.38,0.96],"dog":[19.34,0.75],"duck":[20.09,0.73],"egg":[20.82,0.76],"elephant":[21.58,1.07],"fish":[22.65,0.77],"fox":[23.42,0.9],"frog":[24.32,0.72],"green":[25.04,0.88],"hat":[25.92,0.93],"lion":[26.85,0.93],"milk":[27.78,0.88],"monkey":[28.66,1.08],"moon":[29.74,0.9],"orange":[30.64,0.89],"pig":[31.53,0.69],"purple":[32.22,0.8],"rabbit":[33.02,0.8],"red":[33.82,0.88],"star":[34.7,0.87],"sun":[35.57,0.78],"yellow":[36.35,0.91],"i":[37.26,0.83],"j":[38.09,0.72],"k":[38.81,0.6],"l":[39.41,0.66],"m":[40.07,0.95],"n":[41.02,0.75],"o":[41.77,0.88],"p":[42.65,0.72],"q":[43.37,0.74],"r":[44.11,1.09],"s":[45.2,0.9],"t":[46.1,0.72],"u":[46.82,0.7],"v":[47.52,1.04],"w":[48.56,1.01],"x":[49.57,0.77],"y":[50.34,0.91],"z":[51.25,0.82]}
+};
+const VOICE_SPRITES = {
+  'ko-KR': { url: 'voice-ko.mp3', buf: null, data: null, req: null, status: 'idle' },
+  'en-US': { url: 'voice-en.mp3', buf: null, data: null, req: null, status: 'idle' }
+};
 
 function hasSpeech() {
   return typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined';
+}
+/* 문구 매칭용 정규화: 소문자, 공백·문장부호·따옴표·기호 제거 (한글/영문/숫자만 남김) */
+function voiceNorm(s) {
+  const t = String(s == null ? '' : s).toLowerCase();
+  let out = '';
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if ((c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0x3131 && c <= 0x318E)) out += t.charAt(i);
+  }
+  return out;
+}
+function voiceLocalOk() {
+  try { return typeof location === 'undefined' || !location.protocol || location.protocol !== 'file:'; } catch (e) { return false; }
+}
+function voiceFetch(lang) {
+  const sp = VOICE_SPRITES[lang];
+  if (!sp) return null;
+  if (sp.req) return sp.req;
+  if (!voiceLocalOk() || typeof fetch !== 'function') { sp.status = 'failed'; return null; }
+  sp.status = 'fetching';
+  try {
+    sp.req = fetch(sp.url).then(function (r) {
+      if (!r || !r.ok) throw new Error('voice ' + (r && r.status));
+      return r.arrayBuffer();
+    }).then(function (ab) {
+      sp.data = ab;
+      if (sp.status === 'fetching') sp.status = 'fetched';
+      return ab;
+    }).catch(function () { sp.status = 'failed'; sp.req = null; return null; });
+  } catch (e) { sp.status = 'failed'; sp.req = null; return null; }
+  return sp.req;
+}
+function voicePrefetch() {
+  voiceFetch('ko-KR');
+  voiceFetch('en-US');
+}
+function voiceDecode(lang) {
+  const sp = VOICE_SPRITES[lang];
+  if (!sp || sp.status === 'ready' || sp.status === 'decoding' || sp.status === 'failed') return;
+  if (!audioCtx || !sp.data) return;
+  sp.status = 'decoding';
+  try {
+    audioCtx.decodeAudioData(sp.data, function (buf) { sp.buf = buf; sp.status = 'ready'; },
+      function () { sp.status = 'failed'; });
+  } catch (e) { sp.status = 'failed'; }
+}
+function voiceInit() {
+  ['ko-KR', 'en-US'].forEach(function (lang) {
+    const sp = VOICE_SPRITES[lang];
+    if (!sp || sp.status === 'ready' || sp.status === 'decoding' || sp.status === 'failed') return;
+    if (sp.data) { voiceDecode(lang); return; }
+    const req = voiceFetch(lang);
+    if (req && typeof req.then === 'function') {
+      req.then(function (ab) {
+        if (ab && sp.status !== 'ready' && sp.status !== 'decoding' && sp.status !== 'failed') voiceDecode(lang);
+      });
+    }
+  });
+}
+function voiceStopNodes() {
+  for (let i = 0; i < voiceNodes.length; i++) {
+    try { voiceNodes[i].stop(); } catch (e) {}
+    try { voiceNodes[i].disconnect(); } catch (e) {}
+  }
+  voiceNodes = [];
+}
+function voiceClip(lang, text) {
+  const sp = VOICE_SPRITES[lang] || VOICE_SPRITES['ko-KR'];
+  if (!sp || sp.status !== 'ready' || !sp.buf) return null;
+  const map = VOICE_MAPS[lang] || VOICE_MAPS['ko-KR'];
+  const c = map[voiceNorm(text)];
+  if (!c) return null;
+  return { sp: sp, start: c[0], dur: c[1] };
+}
+/* 한 항목을 스프라이트 클립 목록으로 변환.
+   - it.parts: "보기." + 보기 낱말들처럼 여러 클립을 이어 읽을 때
+   - it.a: 화면 문구와 별개로 읽을 AI 대사(이름·숫자가 섞인 문장의 대체 멘트) */
+function voiceClipsForItem(item) {
+  const it = (typeof item === 'string') ? { t: item, l: 'ko-KR' } : (item || {});
+  const lang = it.l || 'ko-KR';
+  if (it.parts && it.parts.length) {
+    const out = [];
+    for (let i = 0; i < it.parts.length; i++) {
+      const part = it.parts[i];
+      const c = voiceClip(part.l || lang, part.t);
+      if (!c) return null;
+      out.push(c);
+    }
+    return out;
+  }
+  if (it.a) {
+    const ca = voiceClip(lang, it.a);
+    if (ca) return [ca];
+  }
+  const c = voiceClip(lang, it.t);
+  return c ? [c] : null;
+}
+function voiceSpeak(arr) {
+  if (!audioCtx) return false;
+  let all = [];
+  for (let i = 0; i < arr.length; i++) {
+    const r = voiceClipsForItem(arr[i]);
+    if (!r) return false;
+    all = all.concat(r);
+  }
+  if (!all.length) return false;
+  try {
+    if (audioCtx.state === 'suspended' && audioCtx.resume) { try { audioCtx.resume(); } catch (e) {} }
+    let at = audioCtx.currentTime + 0.03;
+    const GAP = 0.05;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      const src = audioCtx.createBufferSource();
+      src.buffer = c.sp.buf;
+      src.connect(audioCtx.destination);
+      src.start(at, c.start, c.dur);
+      voiceNodes.push(src);
+      at += c.dur + GAP;
+    }
+    return true;
+  } catch (e) { voiceStopNodes(); return false; }
+}
+
+function pickBestVoice(vs, prefix) {
+  let best = null, bestScore = -1;
+  const want = prefix === 'en' ? 'en-us' : 'ko-kr';
+  for (let i = 0; i < vs.length; i++) {
+    const v = vs[i];
+    const lang = String(v.lang || '').replace('_', '-').toLowerCase();
+    if (lang.indexOf(prefix) !== 0) continue;
+    const nm = (String(v.name || '') + ' ' + String(v.voiceURI || '')).toLowerCase();
+    let s = 0;
+    if (lang === want) s += 3;
+    if (nm.indexOf('premium') >= 0) s += 8;
+    if (nm.indexOf('enhanced') >= 0) s += 7;
+    if (nm.indexOf('siri') >= 0) s += 6;
+    if (nm.indexOf('natural') >= 0) s += 5;
+    if (nm.indexOf('google') >= 0) s += 4;
+    if (prefix === 'ko') {
+      if (nm.indexOf('yuna') >= 0 || nm.indexOf('유나') >= 0) s += 5;
+      if (nm.indexOf('sora') >= 0) s += 2;
+    } else {
+      if (nm.indexOf('samantha') >= 0) s += 7;
+      if (nm.indexOf('ava') >= 0 || nm.indexOf('allison') >= 0) s += 1;
+    }
+    if (v.localService === false) s += 2;
+    if (v['default']) s += 1;
+    if (s > bestScore) { bestScore = s; best = v; }
+  }
+  return best;
 }
 function loadVoices() {
   if (!hasSpeech()) return;
   try {
     const vs = window.speechSynthesis.getVoices() || [];
     if (!vs.length) return;
-    let k = null, e = null;
-    for (let i = 0; i < vs.length; i++) {
-      const v = vs[i];
-      const lang = String(v.lang || '').replace('_', '-');
-      if (!k && /^ko/i.test(lang)) k = v;
-      if (!e && /^en/i.test(lang)) {
-        if (/en-US/i.test(lang)) e = v;
-        else if (!e) e = v;
-      }
-    }
-    koVoice = k || koVoice;
-    enVoice = e || enVoice;
+    const k = pickBestVoice(vs, 'ko');
+    const e = pickBestVoice(vs, 'en');
+    if (k) koVoice = k;
+    if (e) enVoice = e;
   } catch (e) { /* 조용히 무시 */ }
+}
+function ensureAudioCtx() {
+  if (audioCtx) return audioCtx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  /* 스프라이트가 24kHz 모노라서 같은 샘플레이트로 열면 메모리·디코딩 시간이 절반이에요 (미지원 브라우저는 기본값) */
+  try { audioCtx = new AC({ sampleRate: 24000 }); }
+  catch (e) { try { audioCtx = new AC(); } catch (e2) { audioCtx = null; } }
+  return audioCtx;
 }
 function unlockAudio() {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) {
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
-    }
+    const c = ensureAudioCtx();
+    if (c && c.state === 'suspended' && c.resume) c.resume();
   } catch (e) {}
+  voiceInit();
   if (!speechUnlocked && hasSpeech()) {
     speechUnlocked = true;
     try {
@@ -2463,27 +2623,31 @@ function unlockAudio() {
 }
 function speakItems(list) {
   if (!state || !state.settings.sound) return;
+  const arr = Array.isArray(list) ? list : [{ t: String(list), l: 'ko-KR' }];
+  voiceStopNodes();
+  try { if (hasSpeech()) window.speechSynthesis.cancel(); } catch (e) {}
+  if (voiceSpeak(arr)) return;
   if (!hasSpeech()) return;
   try {
     const synth = window.speechSynthesis;
-    synth.cancel();
-    const arr = Array.isArray(list) ? list : [{ t: String(list), l: 'ko-KR' }];
     arr.forEach(function (it) {
       const text = typeof it === 'string' ? it : (it && it.t);
       if (!text) return;
       const lang = (typeof it === 'object' && it.l) || 'ko-KR';
+      const isEn = String(lang).toLowerCase().indexOf('en') === 0;
       if (!koVoice && !enVoice) loadVoices();
       const u = new window.SpeechSynthesisUtterance(text);
       u.lang = lang;
-      const v = lang.indexOf('en') === 0 ? enVoice : koVoice;
+      const v = isEn ? enVoice : koVoice;
       if (v) u.voice = v;
-      u.rate = lang.indexOf('en') === 0 ? 0.82 : 0.92;
-      u.pitch = 1.12;
+      u.rate = isEn ? 0.88 : 0.92;
+      u.pitch = isEn ? 1.04 : 1.06;
       synth.speak(u);
     });
   } catch (e) {}
 }
 function stopSpeaking() {
+  voiceStopNodes();
   if (!hasSpeech()) return;
   try { window.speechSynthesis.cancel(); } catch (e) {}
 }
@@ -2509,11 +2673,10 @@ function tone(freq, at, dur, type, vol) {
 function sfx(name) {
   if (!state || !state.settings.sound) return;
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
-    const t = audioCtx.currentTime + 0.02;
+    const c = ensureAudioCtx();
+    if (!c) return;
+    if (c.state === 'suspended' && c.resume) c.resume();
+    const t = c.currentTime + 0.02;
     if (name === 'tap') { tone(720, t, 0.05, 'sine', 0.05); }
     else if (name === 'correct') { tone(880, t, 0.12, 'sine', 0.13); tone(1318.5, t + 0.11, 0.22, 'sine', 0.13); }
     else if (name === 'star') { tone(1568, t, 0.07, 'triangle', 0.07); tone(2093, t + 0.06, 0.1, 'triangle', 0.06); }
@@ -3132,7 +3295,11 @@ function speakCurrentQuestion() {
   const list = q.speak && q.speak.length ? q.speak.slice() : [{ t: q.prompt, l: 'ko-KR' }];
   if (q.readOptions && q.type === 'choice' && q.options && q.options.length) {
     const parts = q.options.map(optionSay).filter(function (x) { return !!x; });
-    if (parts.length) list.push({ t: '보기. ' + parts.join(', '), l: 'ko-KR' });
+    if (parts.length) {
+      const seq = [{ t: '보기.', l: 'ko-KR' }];
+      parts.forEach(function (p) { seq.push({ t: p, l: 'ko-KR' }); });
+      list.push({ t: '보기. ' + parts.join(', '), l: 'ko-KR', parts: seq });
+    }
   }
   speakItems(list);
 }
@@ -3274,7 +3441,7 @@ function handleAnswer(correct) {
       afterFeedback(950, function () { showLevelUpFlash(res.prevLevel, st.level, subj, p); });
     } else {
       setMascot('happy', pick(['정답! 최고야! 🎉', '와, 멋져! ✨', '정확해! 👏', '잘했어! 🌟']));
-      speakText(pick(['정답이야! 최고야!', '와, 멋지다!', '정확해!', '잘했어!']), 'ko-KR');
+      speakText(pick(['정답이야! 최고야!', '와, 멋지다!', '정확해!', '잘했어!', '우와, 정말 잘했어!', '딩동댕! 정답이야!', '최고야!']), 'ko-KR');
       afterFeedback(1450, advance);
     }
   } else {
@@ -3291,7 +3458,10 @@ function handleAnswer(correct) {
     setMascot('comfort', res.dropped ? '괜찮아! 조금 더 쉬운 문제로 가자 💙' : '괜찮아, 다시 해 보면 돼! 💪');
     const say = (res.dropped ? '괜찮아. 조금 더 쉬운 문제로 다시 해 보자. ' : '괜찮아. 다시 해 보자. ') +
       (q.explain ? q.explain : ('정답은 ' + answerText + '이야.'));
-    speakItems([{ t: say, l: 'ko-KR' }]);
+    const softSay = res.dropped
+      ? pick(['괜찮아! 조금 더 쉬운 문제로 연습해 볼까?', '괜찮아! 다시 해 볼까?'])
+      : pick(['괜찮아! 다시 해 볼까?', '괜찮아, 다시 해 보면 돼!']);
+    speakItems([{ t: say, a: softSay, l: 'ko-KR' }]);
     afterFeedback(3100, advance);
   }
 }
@@ -3309,7 +3479,7 @@ function showLevelUpFlash(prev, now, subj, p) {
   document.body.appendChild(el);
   sfx('levelup');
   celebrate('up');
-  speakItems([{ t: '레벨 업! ' + p.name + '의 ' + subj.short + ' 실력이 ' + now + '단계가 되었어요! 대단해!', l: 'ko-KR' }]);
+  speakItems([{ t: '레벨 업! ' + p.name + '의 ' + subj.short + ' 실력이 ' + now + '단계가 되었어요! 대단해!', a: '우와, 한 단계 올라갔어! 대단해!', l: 'ko-KR' }]);
   const outTimer = setTimeout(function () { el.classList.add('out'); }, 1350);
   afterFeedback(1750, function () { try { clearTimeout(outTimer); } catch (e) {} advance(); });
   session.flashOutTimer = outTimer;
@@ -3342,7 +3512,7 @@ function finishRound() {
   sfx('finish');
   celebrate('finish');
   setTimeout(function () { sfx('levelup'); }, 900);
-  speakItems([{ t: (perfect ? '다섯 문제를 모두 맞혔어! 퍼펙트! ' : '다섯 문제를 모두 해냈어! ') + p.name + '에게 새 스티커 ' + STICKERS[stickerIdx].n + '를 줄게!', l: 'ko-KR' }]);
+  speakItems([{ t: (perfect ? '다섯 문제를 모두 맞혔어! 퍼펙트! ' : '다섯 문제를 모두 해냈어! ') + p.name + '에게 새 스티커 ' + STICKERS[stickerIdx].n + '를 줄게!', a: '오늘도 스티커를 받았어! 정말 멋지다!', l: 'ko-KR' }]);
 }
 
 function renderResult() {
@@ -3839,6 +4009,7 @@ function updateWideAttr() {
 function initApp() {
   loadState();
   fxInit();
+  voicePrefetch();
   document.addEventListener('click', onAppClick);
   document.addEventListener('pointerdown', onDocPointerDown, { passive: true });
   document.addEventListener('pointermove', onDocPointerMove, { passive: true });
